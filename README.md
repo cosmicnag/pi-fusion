@@ -17,6 +17,17 @@
 
 ---
 
+## Changes in this fork (`cosmicnag`)
+
+This fork tracks [synthetic-recon/pi-fusion](https://github.com/synthetic-recon/pi-fusion) at `d186829` (v0.10.0) and adds two opt-in features. Both are available without extra dependencies.
+
+- **Plannotator Inbox replies in forced mode:** Set `"forcePlannotatorInboxReplies": true` in `fusion.json` and run `/fusion on`. When a real Inbox reply arrives, Fusion appends one instruction after the original message. The Inbox header and delivery ID stay unchanged, so Plannotator still confirms delivery. Other extension messages, `available` mode, and `off` mode stay untouched. The header check identifies a message format; it does not authenticate the sender. Panel providers can receive reply content.
+- **Individual reasoning levels for panel members:** Set `panelReasoningByModel` at the top level or inside a named panel, keyed by exact `provider/id` strings. A named-panel entry overrides the top-level entry for that model. Other members keep `panelReasoning`, and the judge keeps `judgeReasoning`. A `/fusion-setup` session snapshot owns panel reasoning as one level, so config overrides do not apply inside that saved session.
+
+**Branches:** `feat/inbox-forced` and `feat/member-effort` hold each feature separately for upstream pull requests. `integration/inbox-member-effort` combines both features and is the branch loaded locally. `main` still holds two older fork-only commits (`b9329f2` and `ccca2eb`); upstream now covers both, so the new work branches from upstream instead.
+
+---
+
 Sometimes one model isn't enough—especially for architecture trade-offs, code reviews, research, or decisions that are expensive to get wrong.
 
 **pi-fusion** sends your question to a panel of the models you're already logged into in Pi, then has a judge model compare their answers side by side. Your active model gets a breakdown of where the panel agreed, where they disagreed, and what everyone missed—then writes a sharper final answer.
