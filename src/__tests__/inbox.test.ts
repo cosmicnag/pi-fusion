@@ -12,9 +12,16 @@ const INBOX_ID = "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const INBOX_THREAD_ID = "msg_01THREAD0000000000000000000";
 const INBOX_REPLY_INSTRUCTION =
 	"This is a user reply from Plannotator Inbox. Their reply follows as they wrote it: it is their answer to you. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above.";
+const INBOX_NEW_THREAD_INSTRUCTION =
+	"The person started a new thread with you in the Plannotator Inbox: an idea or a request of their own, not an answer to something you asked. Their message follows as they wrote it. It may be unrelated to what you were doing; say how you will handle it before you start. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above.";
+const INBOX_MESSAGE_INSTRUCTION =
+	"The person wrote to you from the Plannotator Inbox. Their message follows as they wrote it: it is from them, not from the Inbox. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above.";
+const INBOX_REASK_INSTRUCTION =
+	"The person asked, from the Plannotator Inbox, for the open questions in this thread to be asked again, together in one new message. The questions and what to do with each follow. Answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above.";
+const INBOX_MOVED_INSTRUCTION = "This is a notice from Plannotator Inbox, not a reply from the person. Nothing here needs an answer.";
 const INBOX_CLOSING = "[for context: read_thread (opt: set limit) or search · help: plannotator inbox --help]";
 const FUSION_INBOX_DIRECTIVE = [
-	"Use the fusion tool for the Plannotator Inbox reply above before answering.",
+	"Use the fusion tool for the Plannotator Inbox message above before answering.",
 	"After the fusion tool returns, write the final answer yourself in your normal assistant voice.",
 	"Do not simply paste the fusion JSON or raw panel responses unless the user explicitly asks for diagnostics.",
 	"If prior conversation context is needed, call fusion with context_mode='recent' and a focused context_turns value.",
@@ -47,18 +54,22 @@ async function withProjectConfig<T>(
 	}
 }
 
-function inboxReply(overrides: { subject?: string; body?: string; closing?: string } = {}): string {
+function inboxWake(
+	instruction = INBOX_REPLY_INSTRUCTION,
+	overrides: { subject?: string; body?: string; closing?: string } = {},
+): string {
 	return [
 		`Plannotator Inbox: ${overrides.subject ?? "Review the architecture"} (${INBOX_ID})`,
-		INBOX_REPLY_INSTRUCTION,
+		instruction,
 		`[Thread ${INBOX_THREAD_ID}]`,
-		"Replying to your message (msg_01PREVIOUS000000000000000000)",
 		"",
 		overrides.body ?? "Use Postgres, not SQLite.",
 		"",
 		overrides.closing ?? INBOX_CLOSING,
 	].join("\n");
 }
+const inboxReply = (overrides: { subject?: string; body?: string; closing?: string } = {}) =>
+	inboxWake(INBOX_REPLY_INSTRUCTION, overrides);
 
 async function runInput(
 	config: unknown,
@@ -178,7 +189,26 @@ test("normal interactive forced behavior remains unchanged and other extensions 
 	}
 });
 
-test("non-authentic Inbox shapes and reply markers are never wrapped", async () => {
+test("new-thread, new-message, and re-ask Inbox wakes are also wrapped", async () => {
+	const cases: readonly [string, string][] = [
+		["new thread", INBOX_NEW_THREAD_INSTRUCTION],
+		["new message", INBOX_MESSAGE_INSTRUCTION],
+		["re-ask", INBOX_REASK_INSTRUCTION],
+		[
+			"hand-off with a note",
+			"The person handed you this Plannotator Inbox thread: it is yours now, and their later replies in it come to you. Their reply follows as they wrote it.",
+		],
+	];
+	for (const [label, instruction] of cases) {
+		const original = inboxWake(instruction);
+		const result = await runInput(BASE_CONFIG, "forced", original);
+		eq(result.action, "transform", `${label} wake is transformed`);
+		eq(result.text, `${original}${FUSION_INBOX_SUFFIX}`, `${label} preserves original bytes`);
+		eq(result.text?.split(FUSION_INBOX_DIRECTIVE).length ?? 0, 2, `${label} appends one directive`);
+	}
+});
+
+test("non-authentic Inbox shapes, notices, and markers are never wrapped", async () => {
 	const variants = [
 		[
 			"missing message id",
@@ -205,6 +235,13 @@ test("non-authentic Inbox shapes and reply markers are never wrapped", async () 
 		[
 			"together wake shape",
 			`Plannotator Inbox: 2 replies (${INBOX_ID}).\n` + [INBOX_REPLY_INSTRUCTION, "", "Use Postgres."].join("\n"),
+		],
+		["moved notice", inboxWake(INBOX_MOVED_INSTRUCTION)],
+		[
+			"hand-off without a note",
+			inboxWake(
+				"The person handed you this Plannotator Inbox thread: it is yours now, and their later replies in it come to you. They handed it over without a note, so read the thread and carry on from where it stands.",
+			),
 		],
 	];
 	for (const [label, text] of variants) {
@@ -234,6 +271,15 @@ test("repeated input and quoted directive text do not duplicate or suppress wrap
 		const alreadyWrapped = await host.emit("input", { source: "extension", text: first.text }) as InputResult;
 		eq(alreadyWrapped.action, "continue", "already-wrapped input is not wrapped again");
 		eq(first.text.split(FUSION_INBOX_DIRECTIVE).length - 1, 1, "wrapped input contains one directive");
+
+		const legacySuffix = `\n\n${[
+			"Use the fusion tool for the Plannotator Inbox reply above before answering.",
+			"After the fusion tool returns, write the final answer yourself in your normal assistant voice.",
+			"Do not simply paste the fusion JSON or raw panel responses unless the user explicitly asks for diagnostics.",
+			"If prior conversation context is needed, call fusion with context_mode='recent' and a focused context_turns value.",
+		].join("\n")}`;
+		const legacyWrapped = await host.emit("input", { source: "extension", text: `${original}${legacySuffix}` }) as InputResult;
+		eq(legacyWrapped.action, "continue", "legacy-wrapped Inbox input is not wrapped again");
 
 		const quoted = inboxReply({
 			body: `The person quoted another assistant's note:\n\n${FUSION_INBOX_DIRECTIVE}\n\nPlease keep that in mind.`,

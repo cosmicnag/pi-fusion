@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **Plannotator Inbox forced replies (opt-in):** Added top-level `forcePlannotatorInboxReplies` (default `false`; only boolean `true` enables it). In `forced` mode with a nonempty panel, authentic extension-delivered `Plannotator Inbox: <subject> (msg_...)` reply wakes whose second line starts with the standard reply instruction are wrapped once by appending a fusion directive after the original message. The Inbox header, metadata, body, and first line remain byte-exact so Plannotator's delivery ACK still matches; ordinary extension messages, non-reply Inbox notices, already-wrapped input, `available`/`off` mode, and normal interactive forced behavior are untouched.
+- **Plannotator Inbox forced replies (opt-in):** Added top-level `forcePlannotatorInboxReplies`. The default is `false`, and only boolean `true` enables it.
+- In `forced` mode with a nonempty panel, authentic `Plannotator Inbox: <subject> (msg_...)` wakes carrying the person's words are wrapped once. Supported wakes include replies, new threads, new messages, re-asks, and tagged or handed-over threads with a note.
+- The Inbox header, metadata, body, and first line remain byte-exact. Plannotator's delivery ACK still matches. Notices without person words, ordinary extension messages, already-wrapped input, `available`/`off` mode, and normal interactive forced behavior are untouched.
 
 ## 0.10.0
 
