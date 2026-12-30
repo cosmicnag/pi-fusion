@@ -10,6 +10,7 @@ import type {
 	EffectiveConfigResult,
 	FusionConfig,
 	NamedPanelConfig,
+	PanelReasoningByModel,
 	ResolvedFusionConfig,
 	ThinkingLevel,
 } from "./types.ts";
@@ -153,7 +154,73 @@ function normalizeTopLevelReasoning(config: FusionConfig, warnings: string[]): F
 			);
 		}
 	}
+	const byModel = normalizeTopLevelReasoningByModel(
+		(config as Record<string, unknown>).panelReasoningByModel,
+		warnings,
+	);
+	if (byModel === undefined) delete normalized.panelReasoningByModel;
+	else normalized.panelReasoningByModel = byModel;
 	return normalized;
+}
+
+function normalizeTopLevelReasoningByModel(
+	value: unknown,
+	warnings: string[],
+): PanelReasoningByModel | undefined {
+	if (value === undefined) return undefined;
+	if (!isRecord(value)) {
+		warnings.push(
+			`Invalid panelReasoningByModel value; omitting it. Expected an object mapping exact provider/id keys to ${THINKING_LEVELS.join(", ")}.`,
+		);
+		return undefined;
+	}
+	const normalized: PanelReasoningByModel = {};
+	for (const [key, level] of Object.entries(value)) {
+		if (!isValidReasoningModelKey(key)) {
+			warnings.push(
+				`Invalid panelReasoningByModel key "${key}"; omitting it. Expected an exact provider/id key.`,
+			);
+			continue;
+		}
+		if (!isThinkingLevel(level)) {
+			warnings.push(
+				`Invalid panelReasoningByModel value for "${key}"; omitting it. Expected ${THINKING_LEVELS.join(", ")}.`,
+			);
+			continue;
+		}
+		normalized[key] = level;
+	}
+	return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
+function readNamedPanelReasoningByModel(
+	value: unknown,
+	panelName: string,
+): { ok: true; value?: PanelReasoningByModel } | { ok: false; message: string } {
+	if (value === undefined) return { ok: true };
+	if (!isRecord(value)) {
+		return {
+			ok: false,
+			message: `Named panel "${panelName}" panelReasoningByModel must be an object mapping exact provider/id keys to ${THINKING_LEVELS.join(", ")}.`,
+		};
+	}
+	const normalized: PanelReasoningByModel = {};
+	for (const [key, level] of Object.entries(value)) {
+		if (!isValidReasoningModelKey(key)) {
+			return {
+				ok: false,
+				message: `Named panel "${panelName}" panelReasoningByModel key "${key}" must be an exact provider/id.`,
+			};
+		}
+		if (!isThinkingLevel(level)) {
+			return {
+				ok: false,
+				message: `Named panel "${panelName}" panelReasoningByModel value for "${key}" must be one of ${THINKING_LEVELS.join(", ")}.`,
+			};
+		}
+		normalized[key] = level;
+	}
+	return { ok: true, value: Object.keys(normalized).length > 0 ? normalized : undefined };
 }
 
 function readNamedPanel(
@@ -197,6 +264,8 @@ function readNamedPanel(
 			);
 		}
 	}
+	const byModel = readNamedPanelReasoningByModel(value.panelReasoningByModel, panelName);
+	if (!byModel.ok) return invalidPanel(panelName, byModel.message);
 
 	return {
 		ok: true,
@@ -204,19 +273,36 @@ function readNamedPanel(
 			models: (value.models as string[]).map((model) => model.trim()),
 			...(value.judge !== undefined ? { judge: (value.judge as string).trim() } : {}),
 			...(value.panelReasoning !== undefined ? { panelReasoning: value.panelReasoning as ThinkingLevel } : {}),
+			...(byModel.value ? { panelReasoningByModel: byModel.value } : {}),
 			...(value.judgeReasoning !== undefined ? { judgeReasoning: value.judgeReasoning as ThinkingLevel } : {}),
 		},
 	};
 }
 
 function applyNamedPanel(config: FusionConfig, panel: NamedPanelConfig): FusionConfig {
+	const panelReasoningByModel = mergeReasoningByModel(
+		config.panelReasoningByModel,
+		panel.panelReasoningByModel,
+	);
 	return {
 		...config,
 		panel: [...panel.models],
 		judge: panel.judge ?? config.judge,
 		panelReasoning: panel.panelReasoning ?? config.panelReasoning,
+		...(panelReasoningByModel ? { panelReasoningByModel } : {}),
 		judgeReasoning: panel.judgeReasoning ?? config.judgeReasoning,
 	};
+}
+
+function mergeReasoningByModel(
+	base: PanelReasoningByModel | undefined,
+	override: PanelReasoningByModel | undefined,
+): PanelReasoningByModel | undefined {
+	if (base === undefined && override === undefined) return undefined;
+	const merged: PanelReasoningByModel = {};
+	for (const [key, level] of Object.entries(base ?? {})) merged[key] = level;
+	for (const [key, level] of Object.entries(override ?? {})) merged[key] = level;
+	return merged;
 }
 
 function invalidPanel(
@@ -231,6 +317,15 @@ function invalidPanel(
 
 function isThinkingLevel(value: unknown): value is ThinkingLevel {
 	return typeof value === "string" && (THINKING_LEVELS as readonly string[]).includes(value);
+}
+
+function isValidReasoningModelKey(key: string): boolean {
+	if (key.length === 0 || key !== key.trim()) return false;
+	const slash = key.indexOf("/");
+	if (slash <= 0 || slash === key.length - 1) return false;
+	const provider = key.slice(0, slash);
+	const id = key.slice(slash + 1);
+	return provider.trim() === provider && id.trim() === id;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

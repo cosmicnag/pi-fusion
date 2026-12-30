@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added optional `panelReasoningByModel` config at the top level and inside named panels, keyed by exact `provider/id`, to override `panelReasoning` per panel member without changing `judgeReasoning`. Named-panel entries merge over top-level entries for matching models; unmatched members keep the applicable `panelReasoning` fallback. Invalid top-level entries warn and are omitted, invalid named-panel entries fail that selection, unsupported efforts keep the existing warn-and-omit provider fallback, `/fusion-report` and progress diagnostics show per-member requested/effective effort, and `/fusion-setup` session snapshots continue to own panel reasoning (suppressing config per-model overrides).
+
 ## 0.10.0
 
 - **Fixed reasoning effort on real providers:** Panel and judge calls now dispatch through Pi 1.x `ModelRegistry.streamSimple()` instead of `ModelRegistry.complete()` / `@earendil-works/pi-ai/compat`, so configured `panelReasoning` and `judgeReasoning` levels actually reach providers. This also enables virtual models, header-only/ambient auth, `null` header deletion, and `cacheRetention: "none"` for single-turn calls.

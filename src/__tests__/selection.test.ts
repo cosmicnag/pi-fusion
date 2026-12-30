@@ -211,10 +211,17 @@ test("zero-auth named default retries legacy before auto and never leaks its jud
 		await resolveFusionPlan(
 			{
 				defaultPanel: "quality",
+				panelReasoningByModel: {
+					"legacy/ready": "high",
+					"named/locked": "max",
+				},
 				panels: {
 					quality: {
 						models: ["named/locked"],
 						judge: "broken/judge",
+						panelReasoningByModel: {
+							"named/locked": "low",
+						},
 					},
 				},
 				panel: ["legacy/ready"],
@@ -228,6 +235,10 @@ test("zero-auth named default retries legacy before auto and never leaks its jud
 	eq(result.resolution.panel.map(modelDisplay), ["legacy/ready"], "legacy panel wins before auto");
 	eq(result.resolution.source, "legacy", "legacy source reported");
 	eq(modelDisplay(result.resolution.judge), "legacy/judge", "failed named judge does not leak");
+	eq(result.config.panelReasoningByModel, {
+		"legacy/ready": "high",
+		"named/locked": "max",
+	}, "failed named panel per-model overrides do not leak into legacy fallback");
 	eq(autoReads, 0, "auto selection not consulted after legacy succeeds");
 });
 
@@ -544,6 +555,98 @@ test("session snapshot clearing reasoning overrides config reasoning in display,
 	eq(plan.resolution.source, "session", "session source selected");
 	eq(plan.config.panelReasoning, undefined, "plan clears config panel reasoning");
 	eq(plan.config.judgeReasoning, undefined, "plan clears config judge reasoning");
+});
+
+test("named panel per-model reasoning merges at the plan boundary and survives explicit selection", async () => {
+	const models = [
+		fakeModel("named", "a"),
+		fakeModel("named", "b"),
+		fakeModel("named", "judge"),
+	];
+	const rawConfig = {
+		panelReasoning: "high" as const,
+		judgeReasoning: "low" as const,
+		panelReasoningByModel: {
+			"named/a": "low" as const,
+			"named/b": "medium" as const,
+		},
+		defaultPanel: "quality",
+		panels: {
+			quality: {
+				models: ["named/a", "named/b"],
+				judge: "named/judge",
+				panelReasoningByModel: {
+					"named/a": "max" as const,
+				},
+			},
+		},
+	};
+
+	const defaultPlan = expectOk(await resolveFusionPlan(rawConfig, fakeRegistry(models), undefined, {}));
+	eq(defaultPlan.resolution.source, "default", "default source selected");
+	eq(defaultPlan.config.panelReasoningByModel, {
+		"named/a": "max",
+		"named/b": "medium",
+	}, "default plan merges named panel map over top-level map");
+
+	const explicitPlan = expectOk(
+		await resolveFusionPlan(rawConfig, fakeRegistry(models), undefined, { panel_profile: "quality" }),
+	);
+	eq(explicitPlan.resolution.source, "explicit", "explicit source selected");
+	eq(explicitPlan.config.panelReasoningByModel, {
+		"named/a": "max",
+		"named/b": "medium",
+	}, "explicit named panel keeps its merged map");
+	eq(explicitPlan.config.judgeReasoning, "low", "judge reasoning remains independent");
+});
+
+test("session snapshot clears config per-model panel reasoning while explicit named panel keeps its map", async () => {
+	const models = [fakeModel("s", "a"), fakeModel("s", "judge")];
+	const rawConfig = {
+		panelReasoning: "high" as const,
+		judgeReasoning: "low" as const,
+		panelReasoningByModel: { "s/a": "max" as const },
+		defaultPanel: "quality",
+		panels: {
+			quality: {
+				models: ["s/a"],
+				judge: "s/judge",
+				panelReasoning: "medium" as const,
+				panelReasoningByModel: { "s/a": "high" as const },
+			},
+		},
+	};
+
+	const clearedBranch = [fusionEntry({ selectedIds: ["s/a"], mode: "available" })];
+	const clearedCtx = sessionContext(clearedBranch);
+	const clearedPlan = expectOk(
+		await resolveFusionPlan(rawConfig, fakeRegistry(models), undefined, buildSessionOptions(clearedCtx)),
+	);
+	eq(clearedPlan.resolution.source, "session", "session source selected");
+	eq(clearedPlan.config.panelReasoning, undefined, "session snapshot clears config panel reasoning");
+	eq(clearedPlan.config.panelReasoningByModel, undefined, "session snapshot clears config per-model overrides");
+
+	const savedBranch = [fusionEntry({ selectedIds: ["s/a"], mode: "available", panelReasoning: "minimal" })];
+	const savedPlan = expectOk(
+		await resolveFusionPlan(
+			rawConfig,
+			fakeRegistry(models),
+			undefined,
+			buildSessionOptions(sessionContext(savedBranch)),
+		),
+	);
+	eq(savedPlan.config.panelReasoning, "minimal", "session snapshot keeps its saved panel level");
+	eq(savedPlan.config.panelReasoningByModel, undefined, "config map does not override saved session effort");
+
+	const explicitPlan = expectOk(
+		await resolveFusionPlan(rawConfig, fakeRegistry(models), undefined, {
+			panel_profile: "quality",
+			panel_reasoning: "minimal",
+		}),
+	);
+	eq(explicitPlan.resolution.source, "explicit", "explicit named panel source selected");
+	eq(explicitPlan.config.panelReasoning, "medium", "explicit named panel keeps its own base level");
+	eq(explicitPlan.config.panelReasoningByModel, { "s/a": "high" }, "explicit named panel keeps its map");
 });
 
 test("cleared session judge resolves identically in display and plan across the fallback chain", async () => {

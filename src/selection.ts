@@ -660,6 +660,9 @@ export async function resolveFusionPlan(
 			const judgeReasoningExplicit = overrides.judge_reasoning_explicit === true || resolution.source === "session";
 			if (panelReasoningExplicit) {
 				config.panelReasoning = overrides.panel_reasoning;
+				// Session snapshots own panel reasoning as one level; config-level per-model
+				// overrides must not silently re-enter a session that cleared or saved effort.
+				config.panelReasoningByModel = undefined;
 			}
 			if (judgeReasoningExplicit) {
 				config.judgeReasoning = overrides.judge_reasoning;

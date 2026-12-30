@@ -12,11 +12,16 @@ export type ToolSelection = ToolMode | string[];
 export type FooterDisplay = "off" | "compact" | "full";
 export type FusionMode = "available" | "forced" | "off";
 
+/** Per-model panel reasoning overrides keyed by exact `provider/id`. */
+export type PanelReasoningByModel = Record<string, ThinkingLevel>;
+
 /** A reusable user-owned panel configuration. Global runtime knobs remain shared. */
 export interface NamedPanelConfig {
 	models: string[];
 	judge?: string;
 	panelReasoning?: ThinkingLevel;
+	/** Per-model overrides merged over the top-level map for this named panel. */
+	panelReasoningByModel?: PanelReasoningByModel;
 	judgeReasoning?: ThinkingLevel;
 }
 
@@ -31,6 +36,8 @@ export interface FusionConfig {
 	defaultPanel?: string;
 	/** Reasoning effort applied to panel model calls. */
 	panelReasoning?: ThinkingLevel;
+	/** Optional per-member panel reasoning overrides keyed by exact `provider/id`. */
+	panelReasoningByModel?: PanelReasoningByModel;
 	/** Reasoning effort applied to judge model calls. */
 	judgeReasoning?: ThinkingLevel;
 	/** Max panel models (1–8). */
@@ -262,7 +269,13 @@ export interface FusionDetails {
 	/** Effective named panel, when resolution selected one. */
 	panel_profile?: string;
 	/** Requested effort and the actual effort sent to each panel model (`null` when omitted). */
-	panel_reasoning?: { requested: ThinkingLevel; effective: Record<string, ThinkingLevel | null> };
+	panel_reasoning?: {
+		/** Base panel effort before per-member overrides; omitted when only overrides apply. */
+		requested?: ThinkingLevel;
+		/** Per-member requested efforts when panelReasoningByModel applied to this panel. */
+		requested_by_model?: Record<string, ThinkingLevel | null>;
+		effective: Record<string, ThinkingLevel | null>;
+	};
 	/** Requested judge effort and the actual effort sent (`null` when omitted). */
 	judge_reasoning?: { requested: ThinkingLevel; effective: ThinkingLevel | null };
 	/** Numeric-only diagnostics for the final judge completion attempt, when judge ran. */

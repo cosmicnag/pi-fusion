@@ -15,6 +15,7 @@ import type {
 	PanelToolUsage,
 	PanelUsage,
 	ResolvedDisplayState,
+	ThinkingLevel,
 } from "./types.ts";
 import { truncateToBytes } from "./utils.ts";
 
@@ -100,6 +101,22 @@ function formatFailedDiagnostics(diagnostics: PanelResponseDiagnostics): string 
 	return parts.join(" | ");
 }
 
+/** Format panel reasoning diagnostics for both `/fusion-report` and progress text. */
+export function formatPanelReasoningMetadata(
+	reasoning: NonNullable<FusionDetails["panel_reasoning"]>,
+): string {
+	const formatLevels = (levels: Record<string, ThinkingLevel | null>) =>
+		Object.entries(levels)
+			.map(([name, level]) => `${name}=${level ?? "off"}`)
+			.join(", ");
+	const effective = formatLevels(reasoning.effective);
+	if (reasoning.requested_by_model) {
+		const base = reasoning.requested !== undefined ? `default ${reasoning.requested}; ` : "";
+		return `${base}requested: ${formatLevels(reasoning.requested_by_model)}; effective: ${effective}`;
+	}
+	return `${reasoning.requested ?? "off"}${effective ? ` (${effective})` : ""}`;
+}
+
 function formatReportMetadata(details: FusionDetails): string[] {
 	const lines: string[] = [];
 	lines.push(`*Panel: ${(details.panel_models ?? []).join(", ") || "none"} | Judge: ${details.judge_model ?? "unknown"}*`);
@@ -107,10 +124,7 @@ function formatReportMetadata(details: FusionDetails): string[] {
 		lines.push(`Named panel: ${details.panel_profile}`);
 	}
 	if (details.panel_reasoning) {
-		const effective = Object.entries(details.panel_reasoning.effective)
-			.map(([name, level]) => `${name}=${level ?? "off"}`)
-			.join(", ");
-		lines.push(`Panel reasoning: ${details.panel_reasoning.requested}${effective ? ` (${effective})` : ""}`);
+		lines.push(`Panel reasoning: ${formatPanelReasoningMetadata(details.panel_reasoning)}`);
 	}
 	if (details.judge_reasoning) {
 		lines.push(

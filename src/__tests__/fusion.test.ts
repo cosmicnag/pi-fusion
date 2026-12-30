@@ -298,6 +298,57 @@ test("panel reasoning support is resolved deterministically in panel order", () 
 	], "warnings follow panel order before concurrent calls");
 });
 
+test("per-model panel reasoning overrides base effort and warns only for unsupported overrides", () => {
+	const maxer = fakeModel("openai", "maxer", {
+		reasoning: true,
+		thinkingLevelMap: { low: "low", high: "high", max: "max" },
+	});
+	const higher = fakeModel("openai", "higher", {
+		reasoning: true,
+		thinkingLevelMap: { low: "low", high: "high" },
+	});
+	const base = fakeModel("plain", "base", { reasoning: true });
+	const noHigh = fakeModel("plain", "no-high", {
+		reasoning: true,
+		thinkingLevelMap: { low: "low", high: null },
+	});
+
+	const result = resolvePanelReasoning([maxer, higher, base, noHigh], "low", {
+		"openai/maxer": "max",
+		"openai/higher": "max",
+		"plain/no-high": "high",
+	});
+	eq(result.requested, "low", "base requested effort is retained");
+	eq(result.requestedByModel, {
+		"openai/maxer": "max",
+		"openai/higher": "max",
+		"plain/base": "low",
+		"plain/no-high": "high",
+	}, "per-member requested efforts follow panel order");
+	eq(result.effective, {
+		"openai/maxer": "max",
+		"openai/higher": null,
+		"plain/base": "low",
+		"plain/no-high": null,
+	}, "supported overrides apply and unsupported overrides are omitted");
+	eq(result.warnings, [
+		"Reasoning max is not supported by openai/higher; running that model without requested reasoning.",
+		"Reasoning high is not supported by plain/no-high; running that model without requested reasoning.",
+	], "warnings follow panel order for unsupported per-member overrides");
+
+	const overridesOnly = resolvePanelReasoning([base, maxer], undefined, { "openai/maxer": "max" });
+	eq(overridesOnly.requested, undefined, "base effort is absent when only per-model overrides apply");
+	eq(overridesOnly.requestedByModel, {
+		"plain/base": null,
+		"openai/maxer": "max",
+	}, "unmatched members record no requested effort");
+	eq(overridesOnly.effective, {
+		"plain/base": null,
+		"openai/maxer": "max",
+	}, "only matching members receive overridden effort");
+	eq(overridesOnly.warnings, [], "unmatched members produce no warning");
+});
+
 test("runFusion dispatches max per model and preserves warning order", async () => {
 	const provider = "fusion-max";
 	const panelMax = fakeModel(provider, "panel-max", { reasoning: true, thinkingLevelMap: { max: "max" } });
@@ -360,6 +411,133 @@ test("runFusion dispatches max per model and preserves warning order", async () 
 			`Reasoning max is not supported by ${provider}/panel-lower; running that model without requested reasoning.`,
 		], "only the lower-ceiling panel warns");
 	});
+});
+
+test("runFusion dispatches per-member reasoning from named and top-level maps without affecting the judge", async () => {
+	const provider = "fusion-member";
+	const panelA = fakeModel(provider, "panel-a", {
+		reasoning: true,
+		thinkingLevelMap: { low: "low", high: "high", max: "max" },
+	});
+	const panelB = fakeModel(provider, "panel-b", {
+		reasoning: true,
+		thinkingLevelMap: { low: "low", high: "high" },
+	});
+	const panelC = fakeModel(provider, "panel-c", { reasoning: true });
+	const panelD = fakeModel(provider, "panel-d", {
+		reasoning: true,
+		thinkingLevelMap: { low: "low", max: null },
+	});
+	const judgeModel = fakeModel(provider, "judge", {
+		reasoning: true,
+		thinkingLevelMap: { low: "low", max: "max" },
+	});
+	const seen: Array<{ model: string; reasoning: ThinkingLevel | undefined }> = [];
+	const record = (text: string): StreamHandler => (model, _context, options) => {
+		seen.push({ model: model.id, reasoning: options?.reasoning });
+		return reply(model, text);
+	};
+	const registry = scriptedRegistry(
+		[panelA, panelB, panelC, panelD, judgeModel],
+		{
+			[`${provider}/panel-a`]: [record("a answer")],
+			[`${provider}/panel-b`]: [record("b answer")],
+			[`${provider}/panel-c`]: [record("c answer")],
+			[`${provider}/panel-d`]: [record("d answer")],
+			[`${provider}/judge`]: [record("judge panel answer"), record(JUDGE_JSON)],
+		},
+	);
+	const updates: string[] = [];
+
+	await withRunConfig(
+		{
+			maxPanelModels: 5,
+			panelReasoning: "low",
+			judgeReasoning: "low",
+			panelReasoningByModel: {
+				[`${provider}/panel-b`]: "high",
+				[`${provider}/panel-d`]: "max",
+			},
+			defaultPanel: "quality",
+			panels: {
+				quality: {
+					models: [
+						`${provider}/panel-a`,
+						`${provider}/panel-b`,
+						`${provider}/panel-c`,
+						`${provider}/panel-d`,
+						`${provider}/judge`,
+					],
+					judge: `${provider}/judge`,
+					panelReasoningByModel: {
+						[`${provider}/panel-a`]: "max",
+						[`${provider}/judge`]: "max",
+					},
+				},
+			},
+		},
+		async (cwd) => {
+			const result = await runFusion(
+				cwd,
+				registry,
+				undefined,
+				"compare",
+				true,
+				{},
+				{} as any,
+				false,
+				undefined,
+				(partial) => updates.push(partial.content[0]?.text ?? ""),
+			);
+
+			eq(seen, [
+				{ model: "panel-a", reasoning: "max" },
+				{ model: "panel-b", reasoning: "high" },
+				{ model: "panel-c", reasoning: "low" },
+				{ model: "panel-d", reasoning: undefined },
+				{ model: "judge", reasoning: "max" },
+				{ model: "judge", reasoning: "low" },
+			], "named map overrides top-level map, unmatched members keep base effort, and judge effort stays independent");
+			eq(result.details.panel_reasoning, {
+				requested: "low",
+				requested_by_model: {
+					[`${provider}/panel-a`]: "max",
+					[`${provider}/panel-b`]: "high",
+					[`${provider}/panel-c`]: "low",
+					[`${provider}/panel-d`]: "max",
+					[`${provider}/judge`]: "max",
+				},
+				effective: {
+					[`${provider}/panel-a`]: "max",
+					[`${provider}/panel-b`]: "high",
+					[`${provider}/panel-c`]: "low",
+					[`${provider}/panel-d`]: null,
+					[`${provider}/judge`]: "max",
+				},
+			}, "panel diagnostics record per-member requested and effective effort");
+			eq(result.details.judge_reasoning, {
+				requested: "low",
+				effective: "low",
+			}, "judge diagnostics ignore the panel map entry for the same model");
+			eq(result.details.warnings, [
+				`Reasoning max is not supported by ${provider}/panel-d; running that model without requested reasoning.`,
+			], "only the unsupported per-member override warns");
+			const report = formatReport(result.details);
+			if (
+				!report.includes(
+					`Panel reasoning: default low; requested: ${provider}/panel-a=max, ${provider}/panel-b=high, ${provider}/panel-c=low, ${provider}/panel-d=max, ${provider}/judge=max; effective: ${provider}/panel-a=max, ${provider}/panel-b=high, ${provider}/panel-c=low, ${provider}/panel-d=off, ${provider}/judge=max`,
+				)
+			) {
+				throw new Error(`report missing per-member reasoning diagnostics: ${report}`);
+			}
+			if (!report.includes("Judge reasoning: low (low)")) {
+				throw new Error(`report missing independent judge reasoning: ${report}`);
+			}
+			if (!updates.some((text) => text.includes("panel reasoning: default low; requested:"))) {
+				throw new Error(`progress text missing per-member reasoning: ${JSON.stringify(updates)}`);
+			}
+		},
+	);
 });
 
 test("single panel success skips unsupported max judge without warning", async () => {
@@ -1032,6 +1210,53 @@ test("explicitly cleared session panel reasoning overrides fusion.json reasoning
 
 			eq(seen, [undefined], "panelist receives no reasoning option after an explicit clear");
 			eq(result.details.panel_reasoning, undefined, "cleared reasoning produces no diagnostics");
+		},
+	);
+});
+
+test("explicit session panel reasoning clear also suppresses config panelReasoningByModel", async () => {
+	const provider = "fusion-cleared-map";
+	const panel = fakeModel(provider, "panel", {
+		reasoning: true,
+		thinkingLevelMap: { high: "high", max: "max" },
+	});
+	const seen: Array<ThinkingLevel | undefined> = [];
+	const registry = scriptedRegistry([panel], {
+		[`${provider}/panel`]: [
+			(model, _context, options) => {
+				seen.push(options?.reasoning);
+				return reply(model, "answer");
+			},
+		],
+	});
+
+	await withRunConfig(
+		{
+			panel: [`${provider}/panel`],
+			judge: `${provider}/panel`,
+			panelReasoning: "high",
+			panelReasoningByModel: { [`${provider}/panel`]: "max" },
+		},
+		async (cwd) => {
+			const result = await runFusion(
+				cwd,
+				registry,
+				undefined,
+				"question",
+				true,
+				{
+					analysis_models: [`${provider}/panel`],
+					model: `${provider}/panel`,
+					panel_reasoning: undefined,
+					panel_reasoning_explicit: true,
+				},
+				{} as any,
+				false,
+				undefined,
+			);
+
+			eq(seen, [undefined], "panelist receives no reasoning option after an explicit clear");
+			eq(result.details.panel_reasoning, undefined, "cleared session reasoning also suppresses config per-model overrides");
 		},
 	);
 });

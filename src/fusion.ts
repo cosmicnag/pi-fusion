@@ -6,7 +6,7 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext, ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { loadConfig, PANEL_CONCURRENCY, type ResolvedFusionConfig } from "./config.ts";
 import { buildFusionTaskText } from "./context.ts";
-import { compactFusionToolText } from "./format.ts";
+import { compactFusionToolText, formatPanelReasoningMetadata } from "./format.ts";
 import {
 	executeJudgeAnalysis,
 	executePanelModel,
@@ -29,6 +29,7 @@ import type {
 	FusionDetails,
 	FusionOptions,
 	FusionResult,
+	PanelReasoningByModel,
 	PanelResult,
 	ThinkingLevel,
 	ToolSelection,
@@ -119,6 +120,7 @@ function fusionToolResult(details: FusionDetails, usage?: Usage): FusionResult {
 
 export interface PanelReasoningPlan {
 	requested?: ThinkingLevel;
+	requestedByModel?: Record<string, ThinkingLevel | null>;
 	effective: Record<string, ThinkingLevel | null>;
 	warnings: string[];
 }
@@ -127,16 +129,30 @@ export interface PanelReasoningPlan {
 export function resolvePanelReasoning(
 	panel: Model<Api>[],
 	requested: ThinkingLevel | undefined,
+	requestedByModel?: PanelReasoningByModel,
 ): PanelReasoningPlan {
 	const effective: Record<string, ThinkingLevel | null> = {};
+	const requestedEntries: Array<[string, ThinkingLevel | null]> = [];
 	const warnings: string[] = [];
+	let hasOverride = false;
 	for (const model of panel) {
 		const name = modelDisplay(model);
-		const resolution = resolveModelReasoning(model, requested);
+		const override = requestedByModel && Object.hasOwn(requestedByModel, name)
+			? requestedByModel[name]
+			: undefined;
+		if (override !== undefined) hasOverride = true;
+		const memberRequested = override ?? requested;
+		requestedEntries.push([name, memberRequested ?? null]);
+		const resolution = resolveModelReasoning(model, memberRequested);
 		effective[name] = resolution.effective ?? null;
 		if (resolution.warning) warnings.push(resolution.warning);
 	}
-	return { requested, effective, warnings };
+	return {
+		...(requested !== undefined ? { requested } : {}),
+		...(hasOverride ? { requestedByModel: Object.fromEntries(requestedEntries) } : {}),
+		effective,
+		warnings,
+	};
 }
 
 export type FusionSelectionResult =
@@ -193,13 +209,22 @@ export async function runFusion(
 
 	const { panel, judge, warnings, profileName } = resolution;
 	// resolveFusionPlan already folds session reasoning overrides (including explicit clears)
-	// into config.panelReasoning / config.judgeReasoning.
+	// into config.panelReasoning / config.judgeReasoning, and clears per-model overrides when
+	// a session snapshot owns panel reasoning.
 	const requestedPanelReasoning = config.panelReasoning;
 	const requestedJudgeReasoning = config.judgeReasoning;
-	const panelReasoning = resolvePanelReasoning(panel, requestedPanelReasoning);
+	const panelReasoning = resolvePanelReasoning(
+		panel,
+		requestedPanelReasoning,
+		config.panelReasoningByModel,
+	);
 	warnings.push(...panelReasoning.warnings);
-	const panelReasoningDetails = panelReasoning.requested
-		? { requested: panelReasoning.requested, effective: panelReasoning.effective }
+	const panelReasoningDetails = panelReasoning.requested !== undefined || panelReasoning.requestedByModel
+		? {
+			...(panelReasoning.requested !== undefined ? { requested: panelReasoning.requested } : {}),
+			...(panelReasoning.requestedByModel ? { requested_by_model: panelReasoning.requestedByModel } : {}),
+			effective: panelReasoning.effective,
+		}
 		: undefined;
 
 	// Resolve panel tools. Fail-closed: mutating tools without consent are stripped
@@ -223,7 +248,7 @@ export async function runFusion(
 	const judgeName = modelDisplay(judge);
 	const toolsLabel = toolsEnabled ? ` | tools: ${selectionLabel(toolSelection)}·${maxToolCalls}${mutating ? " (serialized)" : ""}` : "";
 	const panelReasoningLabel = panelReasoningDetails
-		? ` | panel reasoning: ${panelReasoningDetails.requested} (${Object.entries(panelReasoningDetails.effective).map(([name, level]) => `${name}=${level ?? "off"}`).join(", ")})`
+		? ` | panel reasoning: ${formatPanelReasoningMetadata(panelReasoningDetails)}`
 		: "";
 	const judgeReasoningLabel = requestedJudgeReasoning ? ` | judge reasoning requested: ${requestedJudgeReasoning}` : "";
 

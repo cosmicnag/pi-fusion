@@ -113,7 +113,7 @@ The setup screen has two tabs—**Models** and **Config**—with your live panel
 - **Models:** `↑`/`↓` move · `p` toggle panel · `j` toggle judge (independent of the panel; leave unset for automatic fallback) · `c` clear panel · `/` search.
 - **Config:** `↑`/`↓` move · `Space` or `←`/`→` change a setting (**Named panel**, **Panel reasoning**, **Judge reasoning**, **Panel tools**, **Max tool calls**, **Fusion status**).
 
-Saving writes a snapshot to the current session (restored on `/resume`) so later edits to `fusion.json` won't unexpectedly change an active session.
+Saving writes a snapshot to the current session (restored on `/resume`) so later edits to `fusion.json` won't unexpectedly change an active session. A snapshot stores one panel reasoning level, so `panelReasoningByModel` overrides stay config-file only and do not apply inside a saved session snapshot.
 
 </details>
 
@@ -132,6 +132,10 @@ Everything works out of the box, but if you want pinned models or reusable prese
       "models": ["openai/gpt-5.5", "z-ai/glm-5.2", "moonshotai/kimi-2.7"],
       "judge": "anthropic/claude-opus-4-8",
       "panelReasoning": "high",
+      "panelReasoningByModel": {
+        "openai/gpt-5.5": "max",
+        "moonshotai/kimi-2.7": "medium"
+      },
       "judgeReasoning": "max"
     },
     "fast": {
@@ -150,11 +154,12 @@ Your panel, judge, reasoning, tool access, and token budgets are always yours to
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `panels` | none | Named panel presets. Each needs `models` and may set `judge`, `panelReasoning`, and `judgeReasoning`. |
+| `panels` | none | Named panel presets. Each needs `models` and may set `judge`, `panelReasoning`, `panelReasoningByModel`, and `judgeReasoning`. |
 | `defaultPanel` | none | Named panel used when no `--panel` or `/fusion-setup` snapshot is active. |
 | `panel` | auto-diverse | Top-level model list in `provider/id` form (still supported alongside `panels`). |
 | `judge` | configured → current → first panelist | Default judge model in `provider/id` form. Named panels inherit this if they omit `judge`. |
 | `panelReasoning` | provider default | Reasoning effort for panelists: `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. |
+| `panelReasoningByModel` | none | Optional per-panelist reasoning overrides keyed by exact `provider/id`, allowed at top level or inside a named panel. Overrides `panelReasoning` only for matching panel members; the judge is unaffected. |
 | `judgeReasoning` | provider default | Independent reasoning effort for the judge, using the same levels. |
 | `maxPanelModels` | `3` | Maximum panel size (`1`–`8`). |
 | `maxPanelOutputTokens` | `2048` | Max output tokens per panel response. |
@@ -165,9 +170,9 @@ Your panel, judge, reasoning, tool access, and token budgets are always yours to
 | `panelToolsConsent` | `false` | Pre-authorize mutating tools (`bash`/`edit`/`write`) in non-interactive (`-p`) runs. |
 | `footerDisplay` | `"full"` | Footer verbosity: `"full"` (expands while forced on), `"compact"` (mode + count), or `"off"`. |
 
-**Precedence:** one-shot `--panel` → `/fusion-setup` session snapshot → `defaultPanel` → top-level `panel`/`judge` → diverse auto-selection. Project-local `.pi/fusion.json` replaces global config rather than merging with it. Choosing `none` for panel tools or `default` for reasoning in `/fusion-setup` explicitly overrides your config file for that session.
+**Precedence:** one-shot `--panel` → `/fusion-setup` session snapshot → `defaultPanel` → top-level `panel`/`judge` → diverse auto-selection. Project-local `.pi/fusion.json` replaces global config rather than merging with it. Choosing `none` for panel tools or `default` for reasoning in `/fusion-setup` explicitly overrides your config file for that session. For per-member effort, the matching named-panel `panelReasoningByModel` entry wins over the top-level entry, which wins over the applicable `panelReasoning`; named panels merge their map over the top-level map. A `/fusion-setup` session snapshot owns panel reasoning as a single level, so config `panelReasoningByModel` entries do not apply inside that session.
 
-**Model & reasoning resolution:** Only authenticated models are used; unauthed models are skipped with a warning (explicit `--panel` fails closed before making provider calls). If a model doesn't support a requested reasoning level, that model runs without the requested effort and Fusion reports a warning instead of silently substituting another level.
+**Model & reasoning resolution:** Only authenticated models are used; unauthed models are skipped with a warning (explicit `--panel` fails closed before making provider calls). If a model doesn't support a requested reasoning level, that model runs without the requested effort and Fusion reports a warning instead of silently substituting another level. `panelReasoningByModel` keys must be exact `provider/id` strings; matching panelists use that effort with the same unsupported-level warning and omission, while the judge keeps using `judgeReasoning` independently. Invalid top-level map entries are omitted with a warning; an invalid map inside a named panel fails that named-panel selection. `/fusion-report` shows both the requested and effective effort for each panel member when overrides apply.
 
 </details>
 

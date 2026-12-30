@@ -6,6 +6,7 @@ import {
 	compactFusionToolText,
 	formatAnalysis,
 	formatFooterStatus,
+	formatPanelReasoningMetadata,
 	formatReport,
 	formatSetupNotification,
 	formatStatusSummary,
@@ -148,6 +149,41 @@ test("formatReport renders success with full diagnostics, tools, warnings, profi
 	assertExcludes(text, "### a/m2 [INCOMPLETE", "non-truncated model has no banner");
 	assertIncludes(text, "*stop: stop | tokens: in 50, out 10*", "m2 meta");
 	assertIncludes(text, "second answer", "m2 content");
+});
+
+test("formatReport renders per-model panel reasoning diagnostics", () => {
+	const details: FusionDetails = {
+		status: "ok",
+		analysis,
+		responses: [
+			{ model: "a/m1", content: "first answer" },
+			{ model: "a/m2", content: "second answer" },
+		],
+		panel_models: ["a/m1", "a/m2"],
+		judge_model: "a/j",
+		panel_reasoning: {
+			requested: "low",
+			requested_by_model: { "a/m1": "max", "a/m2": "low" },
+			effective: { "a/m1": "max", "a/m2": null },
+		},
+		judge_reasoning: { requested: "low", effective: "low" },
+	};
+	const text = formatReport(details);
+	assertIncludes(
+		text,
+		"Panel reasoning: default low; requested: a/m1=max, a/m2=low; effective: a/m1=max, a/m2=off",
+		"per-member panel reasoning",
+	);
+	assertIncludes(text, "Judge reasoning: low (low)", "independent judge reasoning");
+
+	eq(
+		formatPanelReasoningMetadata({
+			requested_by_model: { "a/m1": "max", "a/m2": null },
+			effective: { "a/m1": "max", "a/m2": null },
+		}),
+		"requested: a/m1=max, a/m2=off; effective: a/m1=max, a/m2=off",
+		"no base effort renders per-member requested levels",
+	);
 });
 
 test("formatReport renders partial failures with failed-model tools and diagnostics", () => {

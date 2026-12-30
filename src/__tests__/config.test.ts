@@ -216,6 +216,117 @@ test("max reasoning is accepted at top level and in named panels", () => {
 	eq(selectedDefault.warnings, [], "valid default max values do not warn");
 });
 
+test("top-level panelReasoningByModel validates exact keys and values with deterministic warnings", () => {
+	const config = {
+		panel: ["legacy/panel"],
+		panelReasoning: "low",
+		panelReasoningByModel: {
+			"openai/gpt-5.5": "max",
+			"openai/gpt-5.4": "high",
+			"missing-slash": "low",
+			" /bad": "low",
+			"openai/ gpt": "low",
+			"openai/gpt-5.3": "maximum",
+		},
+	} as unknown as FusionConfig;
+	const result = resolveEffectiveConfig(config);
+	if (!result.ok) throw new Error(result.error.message);
+
+	eq(result.config.panelReasoning, "low", "base panel reasoning is retained");
+	eq(result.config.panelReasoningByModel, {
+		"openai/gpt-5.5": "max",
+		"openai/gpt-5.4": "high",
+	}, "valid per-model entries are retained, including max");
+	eq(result.warnings, [
+		'Invalid panelReasoningByModel key "missing-slash"; omitting it. Expected an exact provider/id key.',
+		'Invalid panelReasoningByModel key " /bad"; omitting it. Expected an exact provider/id key.',
+		'Invalid panelReasoningByModel key "openai/ gpt"; omitting it. Expected an exact provider/id key.',
+		'Invalid panelReasoningByModel value for "openai/gpt-5.3"; omitting it. Expected minimal, low, medium, high, xhigh, max.',
+	], "invalid per-model entries warn in input order");
+});
+
+test("top-level panelReasoningByModel non-object warns while empty objects stay silent", () => {
+	const invalid = resolveEffectiveConfig({
+		panel: ["legacy/panel"],
+		panelReasoningByModel: ["openai/gpt-5.5"],
+	} as unknown as FusionConfig);
+	if (!invalid.ok) throw new Error(invalid.error.message);
+	eq(invalid.config.panelReasoningByModel, undefined, "non-object map is omitted");
+	eq(invalid.warnings, [
+		"Invalid panelReasoningByModel value; omitting it. Expected an object mapping exact provider/id keys to minimal, low, medium, high, xhigh, max.",
+	], "non-object map warns deterministically");
+
+	const empty = resolveEffectiveConfig({ panelReasoningByModel: {} });
+	if (!empty.ok) throw new Error(empty.error.message);
+	eq(empty.config.panelReasoningByModel, undefined, "empty map is omitted");
+	eq(empty.warnings, [], "empty map does not warn");
+});
+
+test("named panel per-model reasoning validates strictly and merges over the top-level map", () => {
+	const config: FusionConfig = {
+		panelReasoning: "low",
+		panelReasoningByModel: {
+			"a/m1": "low",
+			"a/m2": "high",
+		},
+		defaultPanel: "quality",
+		panels: {
+			quality: {
+				models: ["a/m1", "a/m2"],
+				panelReasoning: "medium",
+				panelReasoningByModel: {
+					"a/m1": "max",
+					"a/m3": "minimal",
+				},
+			},
+			fast: {
+				models: ["a/m1"],
+			},
+		},
+	};
+
+	const selectedDefault = resolveEffectiveConfig(config);
+	if (!selectedDefault.ok) throw new Error(selectedDefault.error.message);
+	eq(selectedDefault.config.panelReasoning, "medium", "named panel base reasoning wins");
+	eq(selectedDefault.config.panelReasoningByModel, {
+		"a/m1": "max",
+		"a/m2": "high",
+		"a/m3": "minimal",
+	}, "named panel entries override matching top-level entries and keep the rest");
+	eq(selectedDefault.legacyConfig?.panelReasoningByModel, {
+		"a/m1": "low",
+		"a/m2": "high",
+	}, "legacy fallback retains only top-level overrides");
+	eq(selectedDefault.warnings, [], "valid named map does not warn");
+
+	const fast = resolveEffectiveConfig(config, {}, "fast");
+	if (!fast.ok) throw new Error(fast.error.message);
+	eq(fast.config.panelReasoningByModel, {
+		"a/m1": "low",
+		"a/m2": "high",
+	}, "named panel without a map inherits the top-level map");
+});
+
+test("named panel rejects malformed panelReasoningByModel entries", () => {
+	const config = {
+		panels: {
+			badMap: { models: ["a/m1"], panelReasoningByModel: "max" },
+			badKey: { models: ["a/m1"], panelReasoningByModel: { "m1": "max" } },
+			badValue: { models: ["a/m1"], panelReasoningByModel: { "a/m1": "maximum" } },
+		},
+	} as unknown as FusionConfig;
+
+	for (const name of ["badMap", "badKey", "badValue"]) {
+		const result = resolveEffectiveConfig(config, {}, name);
+		if (result.ok) throw new Error(`expected ${name} to fail`);
+		eq(result.error.code, "invalid_named_panel", `${name} error code`);
+		eq(result.error.panelName, name, `${name} error identifies request`);
+		if (!result.error.message.includes("panelReasoningByModel")) {
+			throw new Error(`${name} error should mention panelReasoningByModel: ${result.error.message}`);
+		}
+	}
+});
+
 test("thinking levels remain ordered and reject non-canonical max spellings", () => {
 	eq(THINKING_LEVELS, ["minimal", "low", "medium", "high", "xhigh", "max"], "shared reasoning order");
 
