@@ -289,3 +289,12 @@ test("config parser rejects non-object JSON roots", () => {
 		}
 	}
 });
+
+test("forcePlannotatorInboxReplies defaults off and preserves explicit opt-in", () => {
+	eq(applyDefaults({}, {}).forcePlannotatorInboxReplies, undefined, "omitted flag stays off");
+	eq(
+		applyDefaults({ forcePlannotatorInboxReplies: true }, {}).forcePlannotatorInboxReplies,
+		true,
+		"explicit true is preserved",
+	);
+});

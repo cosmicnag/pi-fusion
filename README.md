@@ -73,6 +73,12 @@ Want to read every word the panel and judge wrote—along with token usage, trun
 
 Running `/fusion` with no arguments toggles between `available` and `forced`. Your mode is saved in the session and restored when you `/resume`.
 
+### Forcing Plannotator Inbox replies (opt-in)
+
+Messages delivered by other extensions normally bypass forced mode, including replies from the Plannotator Inbox extension. To send authentic Plannotator Inbox reply wakes through fusion while the session is in `forced` mode, set `"forcePlannotatorInboxReplies": true` in `fusion.json` (default `false`).
+
+Only extension-delivered messages shaped like `Plannotator Inbox: <subject> (msg_<id>)` whose next line is the standard `This is a user reply from Plannotator Inbox.` instruction are wrapped. The original Inbox header, metadata, body, and closing line stay byte-for-byte intact, with the fusion instruction appended at the end, so Plannotator's delivery ACK still matches the first line. Wrapping happens once, is skipped if the text is already wrapped, and never applies to ordinary extension notifications, non-reply Inbox notices, other input sources, or sessions in `available`/`off` mode. Normal interactive forced prompts are unchanged, and the same nonempty-panel requirement applies.
+
 ### One-off runs & named panels
 
 Force fusion for just one prompt without changing your session mode:
@@ -164,6 +170,7 @@ Your panel, judge, reasoning, tool access, and token budgets are always yours to
 | `maxToolCalls` | `16` | Max tool calls **per panel model** (`1`–`100`). |
 | `panelToolsConsent` | `false` | Pre-authorize mutating tools (`bash`/`edit`/`write`) in non-interactive (`-p`) runs. |
 | `footerDisplay` | `"full"` | Footer verbosity: `"full"` (expands while forced on), `"compact"` (mode + count), or `"off"`. |
+| `forcePlannotatorInboxReplies` | `false` | When `true`, authentic Plannotator Inbox reply wakes delivered by the extension are forced through fusion in `forced` mode. Only boolean `true` enables it. |
 
 **Precedence:** one-shot `--panel` → `/fusion-setup` session snapshot → `defaultPanel` → top-level `panel`/`judge` → diverse auto-selection. Project-local `.pi/fusion.json` replaces global config rather than merging with it. Choosing `none` for panel tools or `default` for reasoning in `/fusion-setup` explicitly overrides your config file for that session.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Plannotator Inbox forced replies (opt-in):** Added top-level `forcePlannotatorInboxReplies` (default `false`; only boolean `true` enables it). In `forced` mode with a nonempty panel, authentic extension-delivered `Plannotator Inbox: <subject> (msg_...)` reply wakes whose second line starts with the standard reply instruction are wrapped once by appending a fusion directive after the original message. The Inbox header, metadata, body, and first line remain byte-exact so Plannotator's delivery ACK still matches; ordinary extension messages, non-reply Inbox notices, already-wrapped input, `available`/`off` mode, and normal interactive forced behavior are untouched.
+
 ## 0.10.0
 
 - **Fixed reasoning effort on real providers:** Panel and judge calls now dispatch through Pi 1.x `ModelRegistry.streamSimple()` instead of `ModelRegistry.complete()` / `@earendil-works/pi-ai/compat`, so configured `panelReasoning` and `judgeReasoning` levels actually reach providers. This also enables virtual models, header-only/ambient auth, `null` header deletion, and `cacheRetention: "none"` for single-turn calls.
