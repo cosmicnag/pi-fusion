@@ -56,6 +56,11 @@ export interface FusionConfig {
 	panelToolsConsent?: boolean;
 	/** Fusion status verbosity: "full" (default), "compact", or "off". */
 	footerDisplay?: FooterDisplay;
+	/**
+	 * Force authentic Plannotator Inbox reply wakes through fusion when the session mode is
+	 * "forced". Only boolean true enables it; default is false.
+	 */
+	forcePlannotatorInboxReplies?: boolean;
 }
 
 /** A FusionConfig after `applyDefaults`: the numeric knobs are guaranteed present. */

@@ -132,20 +132,41 @@ function updateStatus(ctx: ExtensionContext, display?: ResolvedDisplayState) {
 	ctx.ui.setStatus("fusion", formatFooterStatus(state));
 }
 
+const FUSION_PROMPT_LEAD = "Use the fusion tool for the following prompt before answering.";
+const FUSION_PROMPT_GUIDANCE = [
+	"After the fusion tool returns, write the final answer yourself in your normal assistant voice.",
+	"Do not simply paste the fusion JSON or raw panel responses unless the user explicitly asks for diagnostics.",
+	"If prior conversation context is needed, call fusion with context_mode='recent' and a focused context_turns value.",
+];
+const PLANNOTATOR_INBOX_HEADER = /^Plannotator Inbox: .+ \(msg_[0-9A-Za-z]{1,64}\)$/;
+const PLANNOTATOR_INBOX_REPLY_MARKER = "This is a user reply from Plannotator Inbox.";
+const PLANNOTATOR_INBOX_FUSION_DIRECTIVE = [
+	"Use the fusion tool for the Plannotator Inbox reply above before answering.",
+	...FUSION_PROMPT_GUIDANCE,
+].join("\n");
+const PLANNOTATOR_INBOX_FUSION_SUFFIX = `\n\n${PLANNOTATOR_INBOX_FUSION_DIRECTIVE}`;
+
 function isFusionPrompt(text: string): boolean {
-	return text.startsWith("Use the fusion tool for the following prompt before answering.");
+	return text.startsWith(FUSION_PROMPT_LEAD);
 }
 
 function forceFusionPrompt(prompt: string): string {
 	if (isFusionPrompt(prompt)) return prompt;
-	return [
-		"Use the fusion tool for the following prompt before answering.",
-		"After the fusion tool returns, write the final answer yourself in your normal assistant voice.",
-		"Do not simply paste the fusion JSON or raw panel responses unless the user explicitly asks for diagnostics.",
-		"If prior conversation context is needed, call fusion with context_mode='recent' and a focused context_turns value.",
-		"",
-		prompt,
-	].join("\n");
+	return [FUSION_PROMPT_LEAD, ...FUSION_PROMPT_GUIDANCE, "", prompt].join("\n");
+}
+
+function isPlannotatorInboxReply(text: string): boolean {
+	const lines = text.split("\n");
+	return (
+		lines.length >= 2 &&
+		PLANNOTATOR_INBOX_HEADER.test(lines[0]!) &&
+		lines[1]!.startsWith(PLANNOTATOR_INBOX_REPLY_MARKER)
+	);
+}
+
+function forcePlannotatorInboxReply(text: string): string {
+	if (text.endsWith(PLANNOTATOR_INBOX_FUSION_SUFFIX)) return text;
+	return `${text}${PLANNOTATOR_INBOX_FUSION_SUFFIX}`;
 }
 
 function persistState(
@@ -562,7 +583,21 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("input", async (event, ctx) => {
-		if (event.source === "extension") return { action: "continue" };
+		if (event.source === "extension") {
+			if (!isPlannotatorInboxReply(event.text)) return { action: "continue" };
+			if (event.text.endsWith(PLANNOTATOR_INBOX_FUSION_SUFFIX)) return { action: "continue" };
+			const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
+			if (config.forcePlannotatorInboxReplies !== true) return { action: "continue" };
+			const display = resolveDisplayState(ctx, config);
+			if (display.mode !== "forced") return { action: "continue" };
+			if (display.selectedIds.size === 0) return { action: "continue" };
+			updateStatus(ctx, display);
+			return {
+				action: "transform",
+				text: forcePlannotatorInboxReply(event.text),
+				images: event.images,
+			};
+		}
 		if (event.text.trim().startsWith("/")) return { action: "continue" };
 		if (isFusionPrompt(event.text.trim())) return { action: "continue" };
 		const display = resolveDisplayState(ctx);

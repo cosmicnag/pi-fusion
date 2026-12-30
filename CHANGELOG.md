@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added optional `panelReasoningByModel` config at the top level and inside named panels, keyed by exact `provider/id`, to override `panelReasoning` per panel member without changing `judgeReasoning`. Named-panel entries merge over top-level entries for matching models; unmatched members keep the applicable `panelReasoning` fallback. Invalid top-level entries warn and are omitted, invalid named-panel entries fail that selection, unsupported efforts keep the existing warn-and-omit provider fallback, `/fusion-report` and progress diagnostics show per-member requested/effective effort, and `/fusion-setup` session snapshots continue to own panel reasoning (suppressing config per-model overrides).
+- **Plannotator Inbox forced replies (opt-in):** Added top-level `forcePlannotatorInboxReplies` (default `false`; only boolean `true` enables it). In `forced` mode with a nonempty panel, authentic extension-delivered `Plannotator Inbox: <subject> (msg_...)` reply wakes whose second line starts with the standard reply instruction are wrapped once by appending a fusion directive after the original message. The Inbox header, metadata, body, and first line remain byte-exact so Plannotator's delivery ACK still matches; ordinary extension messages, non-reply Inbox notices, already-wrapped input, `available`/`off` mode, and normal interactive forced behavior are untouched.
 
 ## 0.10.0
 
