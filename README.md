@@ -84,11 +84,13 @@ Want to read every word the panel and judge wrote—along with token usage, trun
 
 Running `/fusion` with no arguments toggles between `available` and `forced`. Your mode is saved in the session and restored when you `/resume`.
 
-### Forcing Plannotator Inbox replies (opt-in)
+### Forcing Plannotator Inbox messages (opt-in)
 
-Messages delivered by other extensions normally bypass forced mode, including replies from the Plannotator Inbox extension. To send authentic Plannotator Inbox reply wakes through fusion while the session is in `forced` mode, set `"forcePlannotatorInboxReplies": true` in `fusion.json` (default `false`).
+Messages from other extensions normally bypass forced mode, including wakes from Plannotator Inbox. To send authentic Inbox wakes through fusion in `forced` mode, set `"forcePlannotatorInboxReplies": true` in `fusion.json` (default `false`).
 
-Only extension-delivered messages shaped like `Plannotator Inbox: <subject> (msg_<id>)` whose next line is the standard `This is a user reply from Plannotator Inbox.` instruction are wrapped. The original Inbox header, metadata, body, and closing line stay byte-for-byte intact, with the fusion instruction appended at the end, so Plannotator's delivery ACK still matches the first line. Wrapping happens once, is skipped if the text is already wrapped, and never applies to ordinary extension notifications, non-reply Inbox notices, other input sources, or sessions in `available`/`off` mode. Normal interactive forced prompts are unchanged, and the same nonempty-panel requirement applies.
+Only extension-delivered messages shaped like `Plannotator Inbox: <subject> (msg_<id>)` with a standard person-words instruction on the next line are wrapped. That includes replies, new threads, new messages, re-asks, and tagged or handed-over threads with a note.
+
+The original Inbox header, metadata, body, and closing line stay byte-for-byte intact. The fusion instruction is appended at the end, so Plannotator's delivery ACK still matches the first line. Wrapping happens once, skips already-wrapped text, and leaves ordinary extension messages, non-person Inbox notices, `available`/`off` mode, and normal interactive forced prompts unchanged. The nonempty-panel requirement still applies.
 
 ### One-off runs & named panels
 

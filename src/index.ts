@@ -139,12 +139,25 @@ const FUSION_PROMPT_GUIDANCE = [
 	"If prior conversation context is needed, call fusion with context_mode='recent' and a focused context_turns value.",
 ];
 const PLANNOTATOR_INBOX_HEADER = /^Plannotator Inbox: .+ \(msg_[0-9A-Za-z]{1,64}\)$/;
-const PLANNOTATOR_INBOX_REPLY_MARKER = "This is a user reply from Plannotator Inbox.";
+const PLANNOTATOR_INBOX_PERSON_MARKERS = [
+	"This is a user reply from Plannotator Inbox.",
+	"The person wrote to you from the Plannotator Inbox.",
+	"The person started a new thread with you in the Plannotator Inbox:",
+	"The person asked, from the Plannotator Inbox, for the open ",
+	"The person tagged you in a Plannotator Inbox thread",
+	"The person added you to a Plannotator Inbox thread",
+];
+const PLANNOTATOR_INBOX_HANDOFF_MARKER = "The person handed you this Plannotator Inbox thread:";
+const PLANNOTATOR_INBOX_PERSON_WORDS = "Their reply follows as they wrote it";
 const PLANNOTATOR_INBOX_FUSION_DIRECTIVE = [
-	"Use the fusion tool for the Plannotator Inbox reply above before answering.",
+	"Use the fusion tool for the Plannotator Inbox message above before answering.",
 	...FUSION_PROMPT_GUIDANCE,
 ].join("\n");
 const PLANNOTATOR_INBOX_FUSION_SUFFIX = `\n\n${PLANNOTATOR_INBOX_FUSION_DIRECTIVE}`;
+const PLANNOTATOR_INBOX_LEGACY_FUSION_SUFFIX = `\n\n${[
+	"Use the fusion tool for the Plannotator Inbox reply above before answering.",
+	...FUSION_PROMPT_GUIDANCE,
+].join("\n")}`;
 
 function isFusionPrompt(text: string): boolean {
 	return text.startsWith(FUSION_PROMPT_LEAD);
@@ -155,17 +168,26 @@ function forceFusionPrompt(prompt: string): string {
 	return [FUSION_PROMPT_LEAD, ...FUSION_PROMPT_GUIDANCE, "", prompt].join("\n");
 }
 
-function isPlannotatorInboxReply(text: string): boolean {
+function isPlannotatorInboxWake(text: string): boolean {
 	const lines = text.split("\n");
+	if (lines.length < 2 || !PLANNOTATOR_INBOX_HEADER.test(lines[0]!)) return false;
+	const instruction = lines[1]!;
+	if (PLANNOTATOR_INBOX_PERSON_MARKERS.some((marker) => instruction.startsWith(marker))) return true;
 	return (
-		lines.length >= 2 &&
-		PLANNOTATOR_INBOX_HEADER.test(lines[0]!) &&
-		lines[1]!.startsWith(PLANNOTATOR_INBOX_REPLY_MARKER)
+		instruction.startsWith(PLANNOTATOR_INBOX_HANDOFF_MARKER) &&
+		instruction.includes(PLANNOTATOR_INBOX_PERSON_WORDS)
 	);
 }
 
-function forcePlannotatorInboxReply(text: string): string {
-	if (text.endsWith(PLANNOTATOR_INBOX_FUSION_SUFFIX)) return text;
+function isWrappedPlannotatorInboxWake(text: string): boolean {
+	return (
+		text.endsWith(PLANNOTATOR_INBOX_FUSION_SUFFIX) ||
+		text.endsWith(PLANNOTATOR_INBOX_LEGACY_FUSION_SUFFIX)
+	);
+}
+
+function forcePlannotatorInboxWake(text: string): string {
+	if (isWrappedPlannotatorInboxWake(text)) return text;
 	return `${text}${PLANNOTATOR_INBOX_FUSION_SUFFIX}`;
 }
 
@@ -584,8 +606,8 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("input", async (event, ctx) => {
 		if (event.source === "extension") {
-			if (!isPlannotatorInboxReply(event.text)) return { action: "continue" };
-			if (event.text.endsWith(PLANNOTATOR_INBOX_FUSION_SUFFIX)) return { action: "continue" };
+			if (!isPlannotatorInboxWake(event.text)) return { action: "continue" };
+			if (isWrappedPlannotatorInboxWake(event.text)) return { action: "continue" };
 			const config = loadConfig(ctx.cwd, ctx.isProjectTrusted());
 			if (config.forcePlannotatorInboxReplies !== true) return { action: "continue" };
 			const display = resolveDisplayState(ctx, config);
@@ -594,7 +616,7 @@ export default function (pi: ExtensionAPI) {
 			updateStatus(ctx, display);
 			return {
 				action: "transform",
-				text: forcePlannotatorInboxReply(event.text),
+				text: forcePlannotatorInboxWake(event.text),
 				images: event.images,
 			};
 		}
