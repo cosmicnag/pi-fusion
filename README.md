@@ -19,12 +19,13 @@
 
 ## Changes in this fork (`cosmicnag`)
 
-This fork tracks [synthetic-recon/pi-fusion](https://github.com/synthetic-recon/pi-fusion) at `d186829` (v0.10.0) and adds two opt-in features. Both are available without extra dependencies.
+This fork tracks [synthetic-recon/pi-fusion](https://github.com/synthetic-recon/pi-fusion) at `d186829` (v0.10.0) and adds three opt-in features. All are available without extra dependencies.
 
 - **Plannotator Inbox messages in forced mode:** Set `"forcePlannotatorInboxReplies": true` in `fusion.json` and run `/fusion on`. Fusion appends one instruction after real Inbox wakes that carry the person's words.
   - Supported wakes include replies, new threads, new messages, re-asks, and tagged or handed-over threads with a note.
   - The Inbox header and delivery ID stay unchanged, so Plannotator still confirms delivery. Other extension messages, non-person Inbox notices, `available` mode, and `off` mode stay untouched.
   - The header check identifies a message format. It does not authenticate the sender. Panel providers can receive Inbox message content.
+- **Configurable panel concurrency:** Set `"panelConcurrency"` in `fusion.json` (1–8, default 7). The default runs a 7-model panel in one wave instead of two. Mutating tools still serialize panel calls.
 - **Individual reasoning levels for panel members:** Set `panelReasoningByModel` at the top level or inside a named panel, keyed by exact `provider/id` strings. A named-panel entry overrides the top-level entry for that model. Other members keep `panelReasoning`, and the judge keeps `judgeReasoning`. A `/fusion-setup` session snapshot owns panel reasoning as one level, so config overrides do not apply inside that saved session.
 
 **Branches:** `feat/inbox-forced` and `feat/member-effort` hold each feature separately for upstream pull requests. `integration/inbox-member-effort` combines both features and is the branch loaded locally. `main` still holds two older fork-only commits (`b9329f2` and `ccca2eb`); upstream now covers both, so the new work branches from upstream instead.

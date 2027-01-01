@@ -22,7 +22,7 @@ export const DEFAULT_MAX_PANEL_OUTPUT_TOKENS = 2048;
 export const DEFAULT_MAX_COMPLETION_TOKENS = 4096;
 export const DEFAULT_TEMPERATURE = 0.3;
 export const MAX_PANEL_MODELS_HARD_LIMIT = 8;
-export const PANEL_CONCURRENCY = 4;
+export const PANEL_CONCURRENCY = 7;
 
 export const DEFAULT_MAX_TOOL_CALLS = 16;
 export const MIN_TOOL_CALLS = 1;
@@ -83,6 +83,7 @@ export function applyDefaults(config: FusionConfig, overrides: FusionConfigOverr
 		maxCompletionTokens: merged.maxCompletionTokens ?? DEFAULT_MAX_COMPLETION_TOKENS,
 		temperature: merged.temperature ?? DEFAULT_TEMPERATURE,
 		maxToolCalls: merged.maxToolCalls ?? DEFAULT_MAX_TOOL_CALLS,
+		panelConcurrency: merged.panelConcurrency ?? PANEL_CONCURRENCY,
 	};
 }
 

@@ -361,6 +361,12 @@ test("effective selection preserves applyDefaults overrides and numeric config",
 test("applyDefaults remains backward compatible when called directly", () => {
 	const result = applyDefaults({ panel: ["legacy/panel"] }, {});
 	eq(result.panel, ["legacy/panel"], "direct legacy use remains supported");
+	eq(result.panelConcurrency, 7, "panel concurrency defaults to 7");
+});
+
+test("configured panelConcurrency overrides the default", () => {
+	const defaults = applyDefaults({ panelConcurrency: 4 }, {});
+	eq(defaults.panelConcurrency, 4, "explicit concurrency is preserved");
 });
 
 test("max_completion_tokens zero override is preserved as an explicit value", () => {

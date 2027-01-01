@@ -4,7 +4,7 @@
 
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext, ModelRegistry } from "@earendil-works/pi-coding-agent";
-import { loadConfig, PANEL_CONCURRENCY, type ResolvedFusionConfig } from "./config.ts";
+import { loadConfig, MAX_PANEL_MODELS_HARD_LIMIT, type ResolvedFusionConfig } from "./config.ts";
 import { buildFusionTaskText } from "./context.ts";
 import { compactFusionToolText, formatPanelReasoningMetadata } from "./format.ts";
 import {
@@ -242,7 +242,7 @@ export async function runFusion(
 	const toolsEnabled = toolDefs.length > 0;
 	const maxToolCalls = clampMaxToolCalls(config.maxToolCalls);
 	const mutating = isMutatingSelection(toolSelection);
-	const panelConcurrency = mutating ? 1 : PANEL_CONCURRENCY;
+	const panelConcurrency = mutating ? 1 : Math.max(1, Math.min(MAX_PANEL_MODELS_HARD_LIMIT, config.panelConcurrency));
 
 	const panelModelNames = panel.map(modelDisplay);
 	const judgeName = modelDisplay(judge);

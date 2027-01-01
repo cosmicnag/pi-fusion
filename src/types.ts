@@ -52,6 +52,8 @@ export interface FusionConfig {
 	panelTools?: ToolSelection;
 	/** Max tool-call steps per panel model (1–100, default 16). */
 	maxToolCalls?: number;
+	/** Max panel models running at once (1–8, default 7). Mutating tools still serialize. */
+	panelConcurrency?: number;
 	/** Non-interactive consent for mutating tools (bash/edit/write) — required in print/no-UI mode. */
 	panelToolsConsent?: boolean;
 	/** Fusion status verbosity: "full" (default), "compact", or "off". */
@@ -70,6 +72,7 @@ export type ResolvedFusionConfig = FusionConfig & {
 	maxCompletionTokens: number;
 	temperature: number;
 	maxToolCalls: number;
+	panelConcurrency: number;
 };
 
 export type ConfigSelectionSource = "explicit" | "default" | "legacy";
