@@ -696,7 +696,12 @@ test("executePanelModel runs a single-turn panelist with cacheRetention none", a
 	eq(result.content, "panel answer", "content is returned");
 	eq(result.error, undefined, "no error for non-empty content");
 	eq(result.tools, undefined, "no tool metadata for single-turn calls");
-	eq(result.diagnostics, {
+	const diagnostics = result.diagnostics;
+	if (typeof diagnostics?.elapsed_ms !== "number" || diagnostics.elapsed_ms < 0) {
+		throw new Error("diagnostics must expose numeric elapsed_ms");
+	}
+	delete diagnostics.elapsed_ms;
+	eq(diagnostics, {
 		stop_reason: "stop",
 		truncated: false,
 		usage: { input: 11, output: 7, cache_read: 0, cache_write: 0, total: 18 },
@@ -898,7 +903,12 @@ test("executeJudgeAnalysis parses a response and includes the system prompt in b
 	}, "analysis is parsed");
 	eq(result.warning, undefined, "no warning on success");
 	eq(result.failureReason, undefined, "no failure reason on success");
-	eq(result.diagnostics, {
+	const judgeDiagnostics = result.diagnostics;
+	if (typeof judgeDiagnostics?.elapsed_ms !== "number" || judgeDiagnostics.elapsed_ms < 0) {
+		throw new Error("judge diagnostics must expose numeric elapsed_ms");
+	}
+	delete judgeDiagnostics.elapsed_ms;
+	eq(judgeDiagnostics, {
 		stop_reason: "stop",
 		truncated: false,
 		usage: { input: 40, output: 10, cache_read: 0, cache_write: 0, total: 50 },

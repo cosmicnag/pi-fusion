@@ -255,6 +255,8 @@ export interface PanelResponseDiagnostics {
 	truncated: boolean;
 	/** Reported token counts; omitted only when the provider message carried none. */
 	usage?: PanelUsage;
+	/** Wall time in milliseconds for the panelist or judge call. */
+	elapsed_ms?: number;
 }
 
 export interface FusionResult {

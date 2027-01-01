@@ -616,6 +616,7 @@ export async function executePanelModel(params: ExecutePanelModelParams): Promis
 		onToolEvent,
 	} = params;
 	const base = { model: modelDisplay(model), provider: model.provider, id: model.id };
+	const startedAt = Date.now();
 	const toolsEnabled = toolDefs.length > 0;
 	const panelSystemPrompt = buildPanelSystemPrompt(maxOutputTokens, toolsEnabled);
 	let tools: PanelToolUsage | undefined;
@@ -641,7 +642,7 @@ export async function executePanelModel(params: ExecutePanelModelParams): Promis
 			);
 			content = getTextContent(result.message);
 			rawUsage = result.usage;
-			diagnostics = getPanelDiagnostics(result.message, result.usage);
+			diagnostics = { ...getPanelDiagnostics(result.message, result.usage), elapsed_ms: Date.now() - startedAt };
 			tools = { turns: result.turns, tool_calls: result.toolCalls, capped: result.cappedOut };
 		} else {
 			const response = await callModelText(
@@ -656,7 +657,7 @@ export async function executePanelModel(params: ExecutePanelModelParams): Promis
 			);
 			content = getTextContent(response);
 			rawUsage = response.usage;
-			diagnostics = getPanelDiagnostics(response);
+			diagnostics = { ...getPanelDiagnostics(response), elapsed_ms: Date.now() - startedAt };
 		}
 		// Empty output is a failure, not a blank "success" — keep it out of the judge.
 		// Partial text from a length-capped response is kept verbatim and flagged separately.
@@ -741,6 +742,7 @@ export async function executeJudgeAnalysis(params: ExecuteJudgeAnalysisParams): 
 			})
 			.join("\n\n");
 
+	const startedAt = Date.now();
 	const usages: Array<Usage | undefined> = [];
 	let lastMessage: AssistantMessage | undefined;
 	try {
@@ -765,12 +767,14 @@ export async function executeJudgeAnalysis(params: ExecuteJudgeAnalysisParams): 
 			if (analysis) {
 				return {
 					analysis,
-					diagnostics: getPanelDiagnostics(judgeResponse),
+					diagnostics: { ...getPanelDiagnostics(judgeResponse), elapsed_ms: Date.now() - startedAt },
 					rawUsage: sumUsage(usages),
 				};
 			}
 		}
-		const diagnostics = lastMessage ? getPanelDiagnostics(lastMessage) : undefined;
+		const diagnostics = lastMessage
+			? { ...getPanelDiagnostics(lastMessage), elapsed_ms: Date.now() - startedAt }
+			: undefined;
 		const rawUsage = sumUsage(usages);
 		const truncated = lastMessage?.stopReason === "length";
 		return {
@@ -782,7 +786,9 @@ export async function executeJudgeAnalysis(params: ExecuteJudgeAnalysisParams): 
 			failureReason: "unexpected_error",
 		};
 	} catch {
-		const diagnostics = lastMessage ? getPanelDiagnostics(lastMessage) : undefined;
+		const diagnostics = lastMessage
+			? { ...getPanelDiagnostics(lastMessage), elapsed_ms: Date.now() - startedAt }
+			: undefined;
 		const rawUsage = sumUsage(usages);
 		return {
 			...(diagnostics ? { diagnostics } : {}),

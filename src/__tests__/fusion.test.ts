@@ -743,7 +743,12 @@ test("panel prompt reflects the configured budget and successful responses carry
 		if (judgeUserText.includes("INCOMPLETE")) throw new Error("complete responses must not be flagged incomplete");
 
 		eq(result.details.responses[0]?.content, "panel a concise verdict", "successful text is retained");
-		eq(result.details.responses[0]?.diagnostics, {
+		const panelDiagnostics = result.details.responses[0]?.diagnostics;
+		if (typeof panelDiagnostics?.elapsed_ms !== "number" || panelDiagnostics.elapsed_ms < 0) {
+			throw new Error("successful response must expose numeric elapsed_ms");
+		}
+		delete panelDiagnostics.elapsed_ms;
+		eq(panelDiagnostics, {
 			stop_reason: "stop",
 			truncated: false,
 			usage: { input: 111, output: 22, cache_read: 3, cache_write: 4, total: 140 },
@@ -829,7 +834,12 @@ test("a length stop with empty text still exposes stop reason and usage as a fai
 		eq(result.details.responses.map((r) => r.content), ["panel b real answer"], "only the usable answer reaches responses");
 		eq(result.details.failed_models?.length, 1, "the empty length response is a failure");
 		eq(result.details.failed_models?.[0]?.error, "empty response", "empty failure reason is retained");
-		eq(result.details.failed_models?.[0]?.diagnostics, {
+		const failedDiagnostics = result.details.failed_models?.[0]?.diagnostics;
+		if (typeof failedDiagnostics?.elapsed_ms !== "number" || failedDiagnostics.elapsed_ms < 0) {
+			throw new Error("empty failure must expose numeric elapsed_ms");
+		}
+		delete failedDiagnostics.elapsed_ms;
+		eq(failedDiagnostics, {
 			stop_reason: "length",
 			truncated: true,
 			usage: { input: 500, output: 2048, cache_read: 0, cache_write: 0, total: 2548 },
@@ -1066,7 +1076,12 @@ test("judge stopping on length surfaces judge diagnostics and a truncation warni
 		eq(result.details.status, "ok", "panel success keeps the run ok");
 		eq(result.details.analysis, undefined, "truncated judge has no analysis");
 		eq(result.details.failure_reason, "unexpected_error", "judge truncation is classified");
-		eq(result.details.judge_diagnostics, {
+		const judgeDiagnostics = result.details.judge_diagnostics;
+		if (typeof judgeDiagnostics?.elapsed_ms !== "number" || judgeDiagnostics.elapsed_ms < 0) {
+			throw new Error("judge diagnostics must expose numeric elapsed_ms");
+		}
+		delete judgeDiagnostics.elapsed_ms;
+		eq(judgeDiagnostics, {
 			stop_reason: "length",
 			truncated: true,
 			usage: { input: 60, output: 1024, cache_read: 0, cache_write: 0, total: 1084 },
